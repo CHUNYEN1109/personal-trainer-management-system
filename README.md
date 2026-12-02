@@ -1,5 +1,7 @@
 Personal Trainer Management System
 
+Testing Account: trainer@example.com || Password: password123
+
 A web-based Personal Trainer Management System developed as a Final Year Project (FYP).
 
 The system provides user authentication and supports personal training management activities.
