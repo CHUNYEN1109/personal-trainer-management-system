@@ -1,28 +1,68 @@
 Personal Trainer Management System
 
-Testing Account: trainer@example.com || Password: password123
-
 A web-based Personal Trainer Management System developed as a Final Year Project (FYP).
 
-The system provides user authentication and supports personal training management activities.
+The application is designed to support personal trainers and clients by providing user authentication, training session booking, package management, progress tracking, and other personal training management features.
+
+The system uses a full-stack architecture with a Next.js frontend, Java Spring Boot backend, and MySQL database.
+
+The application is deployed using GitHub Pages and Amazon Web Services (AWS EC2), with custom domains and HTTPS enabled.
+
+⸻
 
 Live Demo
 
-Access the application here:
+Trainer Account
 
-Frontend (GitHub Pages):
+* Email: trainer@example.com
+* Password: password123
 
-https://chunyen1109.github.io/personal-trainer-management-system/
+The application is publicly accessible through the following URLs.
 
-Backend API Health Check (Cloudflare Tunnel):
+Frontend (GitHub Pages)
 
-https://comfort-bulletin-toe-lined.trycloudflare.com/actuator/health
+https://www.mytrainerhubapp.com
 
-A successful backend health check returns:
+Backend API (AWS EC2)
 
-{
-  "status": "UP"
-}
+https://api.mytrainerhubapp.com
+⸻
+
+Features
+
+The Personal Trainer Management System provides the following functionality:
+
+User Authentication
+
+* User registration
+* User login and logout
+* JWT-based authentication
+* Role-based access for trainers and clients
+
+Trainer Management
+
+* Trainer dashboard
+* Client management
+* Training session management
+* Booking confirmation and rejection
+* Session completion tracking
+
+Client Management
+
+* Client dashboard
+* Trainer booking
+* Training package management
+* Training progress tracking
+* Achievement and trophy tracking
+
+Booking Management
+
+* Training slot availability
+* Session booking
+* Booking status management
+* Trainer booking management
+
+⸻
 
 Technology Stack
 
@@ -38,51 +78,64 @@ Backend
 * Java 21
 * Spring Boot
 * REST API
+* Spring Security
 * JWT Authentication
 
 Database
 
-* MySQL
+* MySQL 8.0
+* Spring Data JPA
 
-Deployment
+Cloud Infrastructure and Deployment
 
-* Frontend: GitHub Pages
-* Backend: Locally hosted on macOS
-* Backend HTTPS access: Cloudflare Quick Tunnel
-* Database: Local MySQL
+* AWS EC2
+* Ubuntu Linux
+* Nginx Reverse Proxy
+* HTTPS / SSL/TLS
+* Certbot
+* Cloudflare DNS
+* GitHub Pages
+* GitHub Actions
+* systemd
 
-System Architecture
+Development Tools
 
-User / Web Browser
-        |
-        v
-GitHub Pages (Next.js Frontend)
-        |
-        v
-Cloudflare Quick Tunnel (HTTPS)
-        |
-        v
-Spring Boot Backend (localhost:8080)
-        |
-        v
-MySQL Database (Local)
+* Visual Studio Code
+* Git
+* GitHub
+* MySQL Workbench
+* Maven
+* Postman / API Testing Tools
 
-Important Note
+⸻
+Architecture Overview
 
-The frontend is deployed publicly using GitHub Pages.
+Frontend
 
-The backend API and MySQL database are currently hosted locally on the developer’s Mac and exposed through Cloudflare Quick Tunnel.
+The frontend is developed using Next.js, React, and TypeScript.
 
-The backend is only accessible while the developer’s Mac, Spring Boot application, MySQL database, and Cloudflare Tunnel are running.
+It is deployed as a static website using GitHub Pages and is accessible through a custom domain.
 
-Cloudflare Quick Tunnel generates a temporary public URL. If the tunnel is restarted, the URL may change, requiring the frontend API configuration to be updated and redeployed.
+Backend
 
-The frontend can remain accessible on GitHub Pages even when the backend is offline, but features requiring API access will not work.
+The backend is developed using Java 21 and Spring Boot.
 
-Deployment Documentation
+It runs on an AWS EC2 instance using Ubuntu Linux and provides REST APIs for authentication and personal training management.
 
-Backend deployment notes:
+Database
 
-backend/DEPLOYMENT.md
+MySQL is installed on the AWS EC2 instance and stores application data.
 
-Note: The deployment documentation may contain instructions for the previous Railway deployment and should be treated as historical information until updated.
+The backend connects to the database through a local database connection.
+
+Reverse Proxy
+
+Nginx receives incoming HTTPS requests and forwards them to the Spring Boot application running on port 8080.
+
+Domain and DNS
+
+Cloudflare manages the application’s domain and DNS records.
+
+HTTPS
+
+HTTPS is enabled for both the frontend and backend to secure communication between users and the application.
