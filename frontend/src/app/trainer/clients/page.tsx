@@ -2,6 +2,18 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import {
+  Button,
+  EmptyState,
+  FormMessage,
+  Input,
+  PageHeader,
+  PageStatus,
+  Panel,
+  PanelHeader,
+  PlateBar,
+  StatusPlate,
+} from "@/components/ui";
+import {
   addTrainerClient,
   ClientPackage,
   deactivateTrainerClient,
@@ -10,6 +22,7 @@ import {
   reactivateTrainerClient,
   TrainerClient,
 } from "@/lib/api/api";
+import { clientTone, formatDate } from "@/lib/status";
 
 export default function TrainerClientsPage() {
   const [clients, setClients] = useState<TrainerClient[]>([]);
@@ -48,7 +61,7 @@ export default function TrainerClientsPage() {
       const token = getToken();
 
       if (!token) {
-        setError("You must be logged in as a trainer to view clients.");
+        setError("Sign in as a trainer to view clients.");
         return;
       }
 
@@ -56,7 +69,7 @@ export default function TrainerClientsPage() {
       setClients(data);
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Failed to load clients.",
+        error instanceof Error ? error.message : "Couldn't load your clients. Refresh to try again.",
       );
     } finally {
       setIsLoading(false);
@@ -72,7 +85,7 @@ export default function TrainerClientsPage() {
 
         if (!token) {
           if (isMounted) {
-            setError("You must be logged in as a trainer to view clients.");
+            setError("Sign in as a trainer to view clients.");
           }
           return;
         }
@@ -85,7 +98,7 @@ export default function TrainerClientsPage() {
       } catch (error) {
         if (isMounted) {
           setError(
-            error instanceof Error ? error.message : "Failed to load clients.",
+            error instanceof Error ? error.message : "Couldn't load your clients. Refresh to try again.",
           );
         }
       } finally {
@@ -113,14 +126,14 @@ export default function TrainerClientsPage() {
       const token = getToken();
 
       if (!token) {
-        setError("You must be logged in as a trainer to add clients.");
+        setError("Sign in as a trainer to add clients.");
         return;
       }
 
       const parsedClientId = Number(clientId);
 
       if (!parsedClientId || parsedClientId <= 0) {
-        setError("Please enter a valid client ID.");
+        setError("Enter the client's ID number. They can find it on their account.");
         return;
       }
 
@@ -129,12 +142,12 @@ export default function TrainerClientsPage() {
       });
 
       setClientId("");
-      setSuccessMessage("Client added successfully.");
+      setSuccessMessage("Client added.");
 
       await loadClients();
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Failed to add client.",
+        error instanceof Error ? error.message : "Couldn't add that client. Check the ID belongs to a client account.",
       );
     } finally {
       setIsSubmitting(false);
@@ -150,18 +163,18 @@ export default function TrainerClientsPage() {
       const token = getToken();
 
       if (!token) {
-        setError("You must be logged in as a trainer to deactivate clients.");
+        setError("Sign in as a trainer to deactivate clients.");
         return;
       }
 
       await deactivateTrainerClient(token, trainerClientId);
 
-      setSuccessMessage("Client deactivated successfully.");
+      setSuccessMessage("Client paused.");
 
       await loadClients();
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Failed to deactivate client.",
+        error instanceof Error ? error.message : "Couldn't pause that client. Refresh and try again.",
       );
     } finally {
       setDeactivatingClientId(null);
@@ -177,18 +190,18 @@ export default function TrainerClientsPage() {
       const token = getToken();
 
       if (!token) {
-        setError("You must be logged in as a trainer to reactivate clients.");
+        setError("Sign in as a trainer to reactivate clients.");
         return;
       }
 
       await reactivateTrainerClient(token, trainerClientId);
 
-      setSuccessMessage("Client reactivated successfully.");
+      setSuccessMessage("Client reactivated.");
 
       await loadClients();
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Failed to reactivate client.",
+        error instanceof Error ? error.message : "Couldn't reactivate that client. Refresh and try again.",
       );
     } finally {
       setReactivatingClientId(null);
@@ -215,7 +228,7 @@ export default function TrainerClientsPage() {
       const token = getToken();
 
       if (!token) {
-        setPackageError("You must be logged in as a trainer to view packages.");
+        setPackageError("Sign in as a trainer to view packages.");
         return;
       }
 
@@ -229,7 +242,7 @@ export default function TrainerClientsPage() {
       setPackageError(
         error instanceof Error
           ? error.message
-          : "Failed to load client packages.",
+          : "Couldn't load this client's packages.",
       );
     } finally {
       setLoadingPackageClientId(null);
@@ -237,259 +250,149 @@ export default function TrainerClientsPage() {
   }
 
   if (isLoading) {
-    return (
-      <main className="p-6">
-        <h1 className="text-2xl font-semibold">Client Management</h1>
-        <p className="mt-4 text-gray-600">Loading clients...</p>
-      </main>
-    );
+    return <PageStatus message="Loading your clients…" />;
   }
 
+  const activeCount = clients.filter((client) => client.status === "ACTIVE").length;
+
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold">Client Management</h1>
-      <p className="mt-2 text-gray-600">
-        View and manage the clients assigned to your trainer account.
-      </p>
+    <div>
+      <PageHeader
+        title="Clients"
+        description={`${activeCount} active of ${clients.length}. Pausing a client keeps their history but takes them off your active list.`}
+      />
 
-      <section className="mt-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-lg font-medium">Add Client</h2>
+      <div className="mb-6 space-y-3">
+        <FormMessage message={successMessage} variant="success" />
+        <FormMessage message={error} variant="error" />
+      </div>
 
-        <form onSubmit={handleAddClient} className="mt-4 grid gap-4">
-          <div>
-            <label
-              htmlFor="clientId"
-              className="block text-sm font-medium text-gray-700"
-            >
-              Client ID
-            </label>
-            <input
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]">
+        <Panel>
+          <PanelHeader title="Your clients" />
+          {clients.length === 0 ? (
+            <EmptyState
+              title="No clients yet"
+              description="Add a client with their ID to start selling packages and logging progress."
+            />
+          ) : (
+            <ul className="divide-y divide-steel">
+              {clients.map((client) => {
+                const isActive = client.status === "ACTIVE";
+                const isDeactivating = deactivatingClientId === client.id;
+                const isReactivating = reactivatingClientId === client.id;
+                const isExpanded = expandedPackageClientId === client.id;
+                const isLoadingPackages = loadingPackageClientId === client.id;
+                const clientPackages = packagesByClientId[client.id] || [];
+                const panelId = `client-packages-${client.id}`;
+
+                return (
+                  <li key={client.id} className="px-5 py-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2">
+                          <span className="text-[17px] font-semibold">{client.clientUsername}</span>
+                          {!isActive && (
+                            <StatusPlate tone={clientTone(client.status)}>Paused</StatusPlate>
+                          )}
+                        </p>
+                        <p className="truncate text-[13px] text-ink-soft">
+                          {client.clientEmail}, client ID {client.clientId}, added {formatDate(client.createdAt)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-expanded={isExpanded}
+                          aria-controls={panelId}
+                          onClick={() => void handleTogglePackages(client.id)}
+                          disabled={isLoadingPackages}
+                        >
+                          {isLoadingPackages ? "Loading…" : isExpanded ? "Hide packages" : "Packages"}
+                        </Button>
+                        {isActive ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void handleDeactivateClient(client.id)}
+                            disabled={isDeactivating}
+                          >
+                            {isDeactivating ? "Pausing…" : "Pause"}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void handleReactivateClient(client.id)}
+                            disabled={isReactivating}
+                          >
+                            {isReactivating ? "Reactivating…" : "Reactivate"}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div id={panelId} className="mt-4 rounded-[var(--radius-panel)] bg-floor/60 p-4">
+                        {packageError ? (
+                          <FormMessage variant="error" message={packageError} />
+                        ) : isLoadingPackages ? (
+                          <p className="text-[14px] text-ink-soft">Loading packages…</p>
+                        ) : clientPackages.length === 0 ? (
+                          <p className="text-[14px] text-ink-soft">
+                            No packages yet. Add one from the Packages page.
+                          </p>
+                        ) : (
+                          <ul className="space-y-3">
+                            {clientPackages.map((clientPackage) => (
+                              <li key={clientPackage.id} className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-[14px] font-semibold">
+                                    {clientPackage.totalSessions}-session package
+                                  </p>
+                                  <p className="text-[13px] text-ink-soft">
+                                    Started {formatDate(clientPackage.createdAt)}, {clientPackage.remainingSessions} left
+                                  </p>
+                                </div>
+                                <PlateBar
+                                  className="max-w-40"
+                                  size="sm"
+                                  total={clientPackage.totalSessions}
+                                  remaining={clientPackage.remainingSessions}
+                                />
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="Add a client" description="Ask your client for the ID on their account." />
+          <form onSubmit={handleAddClient} className="space-y-4 p-5">
+            <Input
               id="clientId"
               type="number"
               min="1"
+              inputMode="numeric"
+              label="Client ID"
               value={clientId}
               onChange={(event) => setClientId(event.target.value)}
-              className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"
-              placeholder="Enter client ID"
+              placeholder="e.g. 12"
             />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-fit rounded-md bg-gray-900 px-4 py-2 text-white disabled:opacity-60"
-          >
-            {isSubmitting ? "Adding..." : "Add Client"}
-          </button>
-        </form>
-
-        {successMessage && (
-          <p className="mt-4 text-sm text-green-600">{successMessage}</p>
-        )}
-
-        {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
-      </section>
-
-      <section className="mt-8">
-        <h2 className="text-lg font-medium">My Clients</h2>
-
-        {clients.length === 0 ? (
-          <p className="mt-4 text-gray-600">
-            You have not added any clients yet.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-4">
-            {clients.map((client) => {
-              const isActive = client.status === "ACTIVE";
-              const isDeactivating = deactivatingClientId === client.id;
-              const isReactivating = reactivatingClientId === client.id;
-              const isPackageHistoryOpen =
-                expandedPackageClientId === client.id;
-              const isLoadingPackages = loadingPackageClientId === client.id;
-              const clientPackages = packagesByClientId[client.id] || [];
-              const totalSessions = clientPackages.reduce(
-                (total, clientPackage) => total + clientPackage.totalSessions,
-                0,
-              );
-              const remainingSessions = clientPackages.reduce(
-                (total, clientPackage) =>
-                  total + clientPackage.remainingSessions,
-                0,
-              );
-              const usedSessions = totalSessions - remainingSessions;
-
-              return (
-                <div
-                  key={client.id}
-                  className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"
-                >
-                  <div className="flex items-center justify-between gap-4">
-                    <h3 className="text-lg font-medium">
-                      {client.clientUsername}
-                    </h3>
-                    <span className="rounded-full bg-gray-100 px-3 py-1 text-sm">
-                      {client.status}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 space-y-2 text-sm text-gray-700">
-                    <p>
-                      <span className="font-medium">Client email:</span>{" "}
-                      {client.clientEmail}
-                    </p>
-                    <p>
-                      <span className="font-medium">Client ID:</span>{" "}
-                      {client.clientId}
-                    </p>
-                    <p>
-                      <span className="font-medium">Trainer email:</span>{" "}
-                      {client.trainerEmail}
-                    </p>
-                    <p>
-                      <span className="font-medium">Added at:</span>{" "}
-                      {new Date(client.createdAt).toLocaleString()}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    {isActive ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleDeactivateClient(client.id)}
-                        disabled={isDeactivating}
-                        className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-60"
-                      >
-                        {isDeactivating ? "Deactivating..." : "Deactivate"}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleReactivateClient(client.id)}
-                        disabled={isReactivating}
-                        className="rounded-md border border-green-300 px-4 py-2 text-sm font-medium text-green-700 disabled:opacity-60"
-                      >
-                        {isReactivating ? "Reactivating..." : "Reactivate"}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => void handleTogglePackages(client.id)}
-                      disabled={isLoadingPackages}
-                      className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 disabled:opacity-60"
-                    >
-                      {isLoadingPackages
-                        ? "Loading packages..."
-                        : isPackageHistoryOpen
-                          ? "Hide packages"
-                          : "View packages"}
-                    </button>
-                  </div>
-
-                  {isPackageHistoryOpen && (
-                    <section className="mt-5 rounded-lg border border-gray-100 bg-gray-50 p-4">
-                      <h4 className="font-medium">Package History</h4>
-
-                      {packageError && (
-                        <p className="mt-3 text-sm text-red-600">
-                          {packageError}
-                        </p>
-                      )}
-
-                      {isLoadingPackages ? (
-                        <p className="mt-3 text-sm text-gray-600">
-                          Loading package history...
-                        </p>
-                      ) : clientPackages.length === 0 ? (
-                        <p className="mt-3 text-sm text-gray-600">
-                          This client does not have any packages from you yet.
-                        </p>
-                      ) : (
-                        <>
-                          <div className="mt-4 grid gap-3 md:grid-cols-3">
-                            <div className="rounded-md bg-white p-3 shadow-sm">
-                              <p className="text-xs text-gray-500">
-                                Total sessions
-                              </p>
-                              <p className="mt-1 text-xl font-semibold">
-                                {totalSessions}
-                              </p>
-                            </div>
-
-                            <div className="rounded-md bg-white p-3 shadow-sm">
-                              <p className="text-xs text-gray-500">
-                                Remaining sessions
-                              </p>
-                              <p className="mt-1 text-xl font-semibold">
-                                {remainingSessions}
-                              </p>
-                            </div>
-
-                            <div className="rounded-md bg-white p-3 shadow-sm">
-                              <p className="text-xs text-gray-500">
-                                Used sessions
-                              </p>
-                              <p className="mt-1 text-xl font-semibold">
-                                {usedSessions}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="mt-4 grid gap-3">
-                            {clientPackages.map((clientPackage) => (
-                              <div
-                                key={clientPackage.id}
-                                className="rounded-md bg-white p-3 text-sm shadow-sm"
-                              >
-                                <div className="flex items-center justify-between gap-3">
-                                  <p className="font-medium">
-                                    Package #{clientPackage.id}
-                                  </p>
-                                  <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">
-                                    {clientPackage.remainingSessions} remaining
-                                  </span>
-                                </div>
-
-                                <div className="mt-3 grid gap-2 text-gray-700 md:grid-cols-2">
-                                  <p>
-                                    <span className="font-medium">
-                                      Total sessions:
-                                    </span>{" "}
-                                    {clientPackage.totalSessions}
-                                  </p>
-                                  <p>
-                                    <span className="font-medium">
-                                      Remaining:
-                                    </span>{" "}
-                                    {clientPackage.remainingSessions}
-                                  </p>
-                                  <p>
-                                    <span className="font-medium">Used:</span>{" "}
-                                    {clientPackage.totalSessions -
-                                      clientPackage.remainingSessions}
-                                  </p>
-                                  <p>
-                                    <span className="font-medium">
-                                      Purchased at:
-                                    </span>{" "}
-                                    {new Date(
-                                      clientPackage.createdAt,
-                                    ).toLocaleString()}
-                                  </p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </section>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </main>
+            <Button type="submit" disabled={isSubmitting} className="w-full">
+              {isSubmitting ? "Adding…" : "Add client"}
+            </Button>
+          </form>
+        </Panel>
+      </div>
+    </div>
   );
 }

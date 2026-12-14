@@ -4,12 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  DashboardPageHeader,
-  DashboardShell,
-  DashboardSidebar,
-  DashboardTopbar,
-  type DashboardNavItem,
-} from "@/components/dashboard";
+  EmptyState,
+  FormMessage,
+  PageHeader,
+  PageStatus,
+  Panel,
+  PanelHeader,
+  PlateBar,
+  StatRow,
+  StatusPlate,
+  TrophyPlate,
+  buttonClasses,
+} from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   ClientPackage,
@@ -20,15 +26,14 @@ import {
   Trophy,
 } from "@/lib/api/api";
 import { getClientBookings } from "@/lib/api/bookings";
+import {
+  bookingTone,
+  formatDate,
+  formatSessionDay,
+  formatTime,
+  toSentenceCase,
+} from "@/lib/status";
 import type { BookingResponse, BookingStatus } from "@/types/bookings";
-
-const clientNavItems: DashboardNavItem[] = [
-  { href: "/client/dashboard", label: "Dashboard" },
-  { href: "/client/bookings", label: "Bookings" },
-  { href: "/client/packages", label: "Packages" },
-  { href: "/client/progress", label: "Progress" },
-  { href: "/client/trophies", label: "Trophies" },
-];
 
 const bookingStatuses: BookingStatus[] = [
   "PENDING",
@@ -46,54 +51,12 @@ function getToken(): string | null {
   return window.localStorage.getItem("authToken");
 }
 
-function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-IE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function getStatusLabel(status: string) {
-  return status.charAt(0) + status.slice(1).toLowerCase();
-}
-
-function getBookingStatusClass(status: BookingStatus) {
-  switch (status) {
-    case "CONFIRMED":
-      return "border-emerald-300/30 bg-emerald-300/10 text-emerald-200";
-    case "COMPLETED":
-      return "border-cyan-300/30 bg-cyan-300/10 text-cyan-200";
-    case "CANCELLED":
-      return "border-slate-300/30 bg-slate-300/10 text-slate-200";
-    case "REJECTED":
-      return "border-rose-300/30 bg-rose-300/10 text-rose-200";
-    case "PENDING":
-    default:
-      return "border-amber-300/30 bg-amber-300/10 text-amber-200";
-  }
-}
-
-type SummaryCardProps = {
-  label: string;
-  value: number | string;
-  description: string;
-};
-
-function SummaryCard({ label, value, description }: SummaryCardProps) {
-  return (
-    <div className="rounded-3xl border border-white/10 bg-white/10 p-5 shadow-2xl shadow-black/20 backdrop-blur">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#A8B3C7]">
-        {label}
-      </p>
-      <p className="mt-4 text-3xl font-semibold text-white">{value}</p>
-      <p className="mt-2 text-sm leading-6 text-[#A8B3C7]">{description}</p>
-    </div>
-  );
-}
+const viewAllLink =
+  "text-[14px] font-semibold text-plate-blue underline-offset-4 hover:underline";
 
 export default function ClientDashboardPage() {
   const router = useRouter();
-  const { currentUser, isAuthenticated, isLoading, logout } = useAuth();
+  const { currentUser, isAuthenticated, isLoading } = useAuth();
 
   const [bookings, setBookings] = useState<BookingResponse[]>([]);
   const [packages, setPackages] = useState<ClientPackage[]>([]);
@@ -143,10 +106,10 @@ export default function ClientDashboardPage() {
 
       if (!token) {
         if (isMounted) {
-          setBookingSummaryError("Unable to load booking summary.");
-          setPackageSummaryError("Unable to load package summary.");
-          setProgressSummaryError("Unable to load progress summary.");
-          setTrophySummaryError("Unable to load trophy summary.");
+          setBookingSummaryError("Couldn't load your bookings.");
+          setPackageSummaryError("Couldn't load your packages.");
+          setProgressSummaryError("Couldn't load your progress.");
+          setTrophySummaryError("Couldn't load your trophies.");
           setIsLoadingBookings(false);
           setIsLoadingPackages(false);
           setIsLoadingProgress(false);
@@ -163,7 +126,7 @@ export default function ClientDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setBookingSummaryError("Unable to load booking summary.");
+          setBookingSummaryError("Couldn't load your bookings.");
         }
       } finally {
         if (isMounted) {
@@ -179,7 +142,7 @@ export default function ClientDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setPackageSummaryError("Unable to load package summary.");
+          setPackageSummaryError("Couldn't load your packages.");
         }
       } finally {
         if (isMounted) {
@@ -195,7 +158,7 @@ export default function ClientDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setProgressSummaryError("Unable to load progress summary.");
+          setProgressSummaryError("Couldn't load your progress.");
         }
       } finally {
         if (isMounted) {
@@ -211,7 +174,7 @@ export default function ClientDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setTrophySummaryError("Unable to load trophy summary.");
+          setTrophySummaryError("Couldn't load your trophies.");
         }
       } finally {
         if (isMounted) {
@@ -226,11 +189,6 @@ export default function ClientDashboardPage() {
       isMounted = false;
     };
   }, [currentUser, isAuthenticated, isLoading]);
-
-  function handleLogout() {
-    logout();
-    router.push("/");
-  }
 
   const upcomingBookings = useMemo(() => {
     return bookings
@@ -271,11 +229,6 @@ export default function ClientDashboardPage() {
 
   const totalUsedSessions = totalSessionsPurchased - totalRemainingSessions;
 
-  const packageUsagePercent =
-    totalSessionsPurchased === 0
-      ? 0
-      : Math.round((totalUsedSessions / totalSessionsPurchased) * 100);
-
   const recentProgressRecords = [...progressRecords]
     .sort(
       (first, second) =>
@@ -299,382 +252,201 @@ export default function ClientDashboardPage() {
     isLoadingTrophies;
 
   if (isLoading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 text-center text-[#E0E0E0]">
-        <p>Checking authentication status...</p>
-      </main>
-    );
+    return <PageStatus message="Checking your sign-in…" />;
   }
 
   if (!isAuthenticated || !currentUser || currentUser.role !== "CLIENT") {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 text-center text-[#E0E0E0]">
-        <p>Redirecting...</p>
-      </main>
-    );
+    return <PageStatus message="Redirecting…" />;
   }
 
+  const loadError = [
+    bookingSummaryError,
+    packageSummaryError,
+    progressSummaryError,
+    trophySummaryError,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <DashboardShell
-      sidebar={
-        <DashboardSidebar
-          title="Client Dashboard"
-          brandLabel="Client Hub"
-          navItems={clientNavItems}
-        />
-      }
-      topbar={
-        <DashboardTopbar
-          title={`Welcome, ${currentUser.username}`}
-          subtitle="Track your bookings, packages, training progress, and achievements from one dashboard."
-          action={
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-2xl bg-white px-5 py-3 text-sm font-bold text-[#0B192C] transition hover:bg-[#E0E0E0]"
-            >
-              Logout
-            </button>
-          }
-        />
-      }
-    >
-      <div className="space-y-8">
-        <DashboardPageHeader
-          eyebrow="Client Analytics"
-          title="Training overview"
-          description="A real-time snapshot of your training activity, package usage, progress updates, and trophies."
-        />
+    <div className="space-y-8">
+      <PageHeader
+        title={`Hi, ${currentUser.username}`}
+        description="Your next session, what's left in your package, and how your training is going."
+        action={
+          <Link href="/client/bookings" className={buttonClasses("primary")}>
+            Book a session
+          </Link>
+        }
+      />
 
-        {isDashboardLoading && (
-          <div className="rounded-3xl border border-cyan-300/20 bg-cyan-300/10 p-5 text-sm text-cyan-100">
-            Loading client dashboard analytics...
-          </div>
-        )}
+      {loadError && (
+        <FormMessage variant="error" message={`${loadError} Refresh the page to try again.`} />
+      )}
 
-        {(bookingSummaryError ||
-          packageSummaryError ||
-          progressSummaryError ||
-          trophySummaryError) && (
-          <div className="rounded-3xl border border-rose-300/20 bg-rose-300/10 p-5 text-sm text-rose-100">
-            Some dashboard data could not be loaded. Please refresh the page or
-            try again later.
-          </div>
-        )}
-
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            label="Upcoming Bookings"
-            value={upcomingBookings.length}
-            description="Pending or confirmed sessions in your schedule."
-          />
-          <SummaryCard
-            label="Active Packages"
-            value={activePackages}
-            description="Packages with remaining sessions available."
-          />
-          <SummaryCard
-            label="Remaining Sessions"
-            value={totalRemainingSessions}
-            description="Training sessions still available to use."
-          />
-          <SummaryCard
-            label="Trophies Earned"
-            value={trophies.length}
-            description="Achievements unlocked from your training journey."
-          />
-        </section>
-
-        <section className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Client Training Hub
-                </p>
-                <h2 className="mt-3 text-2xl font-semibold text-white">
-                  Your personal training workspace
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#A8B3C7]">
-                  Review bookings, monitor package usage, check progress
-                  records, and celebrate trophies earned through completed
-                  training milestones.
-                </p>
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-[var(--radius-panel)] bg-ink p-6 text-chalk sm:p-8">
+          <h2 className="text-[15px] font-semibold text-steel">Your next session</h2>
+          {isLoadingBookings ? (
+            <p className="mt-4 text-steel">Loading…</p>
+          ) : nextBooking ? (
+            <div className="mt-3">
+              <p className="font-display text-[48px] sm:text-[56px]">
+                {formatSessionDay(nextBooking.startTime)},{" "}
+                {formatTime(nextBooking.startTime)}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <span>with {nextBooking.trainerEmail}</span>
+                <StatusPlate tone={bookingTone(nextBooking.status)}>
+                  {toSentenceCase(nextBooking.status)}
+                </StatusPlate>
               </div>
-
+              {nextBooking.status === "PENDING" && (
+                <p className="mt-3 text-[14px] text-steel">
+                  Your trainer still needs to confirm this one.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3">
+              <p className="font-display text-[38px]">Nothing booked</p>
+              <p className="mt-2 max-w-[44ch] text-steel">
+                Pick one of your trainer&apos;s open slots to get your next
+                session in the diary.
+              </p>
               <Link
                 href="/client/bookings"
-                className="rounded-2xl bg-cyan-300 px-5 py-3 text-center text-sm font-bold text-[#0B192C] transition hover:bg-cyan-200"
+                className="mt-5 inline-flex rounded-[var(--radius-panel)] bg-chalk px-4 py-2.5 font-semibold text-ink hover:bg-white"
               >
-                Book session
+                See open slots
               </Link>
             </div>
+          )}
+        </div>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                { href: "/client/bookings", label: "View Bookings" },
-                { href: "/client/packages", label: "View Packages" },
-                { href: "/client/progress", label: "View Progress" },
-                { href: "/client/trophies", label: "View Trophies" },
-              ].map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-2xl border border-cyan-300/30 bg-cyan-300/10 px-4 py-4 text-center text-sm font-semibold text-cyan-100 transition hover:border-cyan-300 hover:bg-cyan-300/20"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
+        <Panel className="p-6 sm:p-8">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-[15px] font-semibold text-ink-soft">Sessions left</h2>
+            <Link href="/client/packages" className={viewAllLink}>
+              See packages
+            </Link>
           </div>
-
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-              Next Booking
+          {isLoadingPackages ? (
+            <p className="mt-4 text-ink-soft">Loading…</p>
+          ) : totalSessionsPurchased > 0 ? (
+            <>
+              <p className="mt-2 flex items-baseline gap-2">
+                <span className="numerals text-[60px] leading-none">{totalRemainingSessions}</span>
+                <span className="text-ink-soft">of {totalSessionsPurchased}</span>
+              </p>
+              <PlateBar
+                total={totalSessionsPurchased}
+                remaining={totalRemainingSessions}
+                className="mt-4"
+              />
+              <p className="mt-3 text-[14px] text-ink-soft">
+                {totalRemainingSessions === 0
+                  ? "Your package is used up. Ask your trainer about a new one."
+                  : totalRemainingSessions === 1
+                    ? "Last session left. Talk to your trainer about renewing."
+                    : `${totalUsedSessions} done across ${packages.length} ${packages.length === 1 ? "package" : "packages"}.`}
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 max-w-[44ch] text-ink-soft">
+              You don&apos;t have a package yet. Your trainer adds one when you
+              buy a block of sessions.
             </p>
+          )}
+        </Panel>
+      </section>
 
-            {nextBooking ? (
-              <div className="mt-5">
-                <p className="text-2xl font-semibold text-white">
-                  {formatDateTime(nextBooking.startTime)}
-                </p>
-                <p className="mt-3 text-sm text-[#A8B3C7]">
-                  Trainer:{" "}
-                  <span className="font-semibold text-white">
-                    {nextBooking.trainerEmail}
-                  </span>
-                </p>
-                <span
-                  className={`mt-5 inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${getBookingStatusClass(
-                    nextBooking.status,
-                  )}`}
-                >
-                  {getStatusLabel(nextBooking.status)}
-                </span>
-              </div>
-            ) : (
-              <div className="mt-5 rounded-2xl border border-dashed border-white/15 bg-[#0B192C]/50 p-5 text-sm leading-6 text-[#A8B3C7]">
-                No upcoming booking yet. Book an available training slot to plan
-                your next session.
-              </div>
-            )}
-          </div>
-        </section>
+      <p className="text-[14px] text-ink-soft">
+        Your client ID is{" "}
+        <span className="numerals text-[17px] text-ink">{currentUser.id}</span>. Give it to
+        your trainer so they can add you.
+      </p>
 
-        <section className="grid gap-6 xl:grid-cols-2">
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Booking Status
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Booking activity overview
-                </h2>
-              </div>
-              <Link
-                href="/client/bookings"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View all
-              </Link>
-            </div>
+      <StatRow
+        stats={[
+          { label: "Upcoming sessions", value: upcomingBookings.length },
+          { label: "Sessions completed", value: bookingStatusCounts.COMPLETED },
+          { label: "Packages with sessions", value: activePackages },
+          { label: "Trophies earned", value: trophies.length },
+        ]}
+        loading={isDashboardLoading}
+      />
 
-            <div className="space-y-4">
-              {bookingStatuses.map((status) => {
-                const count = bookingStatusCounts[status];
-                const percent =
-                  bookings.length === 0
-                    ? 0
-                    : Math.round((count / bookings.length) * 100);
-
-                return (
-                  <div key={status}>
-                    <div className="mb-2 flex items-center justify-between text-sm">
-                      <span className="font-medium text-[#E0E0E0]">
-                        {getStatusLabel(status)}
+      <section className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <Panel>
+          <PanelHeader
+            title="Latest from your trainer"
+            action={<Link href="/client/progress" className={viewAllLink}>See progress</Link>}
+          />
+          {recentProgressRecords.length > 0 ? (
+            <ul className="divide-y divide-steel">
+              {recentProgressRecords.map((record) => (
+                <li key={record.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                    <p className="font-semibold">{formatDate(record.recordedAt)}</p>
+                    <p className="flex gap-5 text-[14px] text-ink-soft">
+                      <span>
+                        Weight{" "}
+                        <span className="numerals text-[17px] text-ink">
+                          {record.weight !== null ? `${record.weight} kg` : "–"}
+                        </span>
                       </span>
-                      <span className="text-[#A8B3C7]">{count}</span>
-                    </div>
-                    <div className="h-2 rounded-full bg-[#0B192C]">
-                      <div
-                        className="h-2 rounded-full bg-cyan-300"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Package Usage
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Session usage overview
-                </h2>
-              </div>
-              <Link
-                href="/client/packages"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View packages
-              </Link>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4">
-                <p className="text-xs text-[#A8B3C7]">Purchased</p>
-                <p className="mt-2 text-2xl font-semibold text-white">
-                  {totalSessionsPurchased}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4">
-                <p className="text-xs text-[#A8B3C7]">Used</p>
-                <p className="mt-2 text-2xl font-semibold text-white">
-                  {totalUsedSessions}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4">
-                <p className="text-xs text-[#A8B3C7]">Remaining</p>
-                <p className="mt-2 text-2xl font-semibold text-white">
-                  {totalRemainingSessions}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <div className="mb-2 flex items-center justify-between text-sm">
-                <span className="font-medium text-[#E0E0E0]">
-                  Usage progress
-                </span>
-                <span className="text-[#A8B3C7]">{packageUsagePercent}%</span>
-              </div>
-              <div className="h-3 rounded-full bg-[#0B192C]">
-                <div
-                  className="h-3 rounded-full bg-cyan-300"
-                  style={{ width: `${packageUsagePercent}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-6 xl:grid-cols-2">
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Recent Progress
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Latest trainer updates
-                </h2>
-              </div>
-              <Link
-                href="/client/progress"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View all
-              </Link>
-            </div>
-
-            {recentProgressRecords.length > 0 ? (
-              <div className="space-y-3">
-                {recentProgressRecords.map((record) => (
-                  <div
-                    key={record.id}
-                    className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <p className="font-semibold text-white">
-                          {formatDateTime(record.recordedAt)}
-                        </p>
-                        <p className="mt-1 text-sm text-[#A8B3C7]">
-                          Trainer: {record.trainerEmail}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2 text-xs">
-                        <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[#E0E0E0]">
-                          Weight:{" "}
-                          {record.weight !== null
-                            ? `${record.weight} kg`
-                            : "N/A"}
+                      <span>
+                        Body fat{" "}
+                        <span className="numerals text-[17px] text-ink">
+                          {record.bodyFat !== null ? `${record.bodyFat}%` : "–"}
                         </span>
-                        <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[#E0E0E0]">
-                          Body fat:{" "}
-                          {record.bodyFat !== null
-                            ? `${record.bodyFat}%`
-                            : "N/A"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {record.dietSuggestion && (
-                      <p className="mt-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/10 p-3 text-sm leading-6 text-cyan-100">
-                        {record.dietSuggestion}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B192C]/50 p-5 text-sm leading-6 text-[#A8B3C7]">
-                No progress records yet. Your trainer can add progress updates
-                after sessions.
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Trophy Summary
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Latest achievements
-                </h2>
-              </div>
-              <Link
-                href="/client/trophies"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View all
-              </Link>
-            </div>
-
-            {latestTrophies.length > 0 ? (
-              <div className="space-y-3">
-                {latestTrophies.map((trophy) => (
-                  <div
-                    key={trophy.id}
-                    className="rounded-2xl border border-cyan-300/20 bg-cyan-300/10 p-4"
-                  >
-                    <p className="font-semibold text-white">{trophy.title}</p>
-                    <p className="mt-1 text-sm leading-6 text-cyan-100">
-                      {trophy.description}
-                    </p>
-                    <p className="mt-3 text-xs text-[#A8B3C7]">
-                      Earned {formatDateTime(trophy.awardedAt)}
+                      </span>
                     </p>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B192C]/50 p-5 text-sm leading-6 text-[#A8B3C7]">
-                No trophies earned yet. Complete training milestones to unlock
-                achievements.
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
-    </DashboardShell>
+                  {record.dietSuggestion && (
+                    <p className="mt-2 max-w-[70ch] border-l-2 border-steel pl-3 text-[14px] text-ink-soft">
+                      {record.dietSuggestion}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              title="No progress logged yet"
+              description="Your trainer records weight, body fat and notes after a session. They'll show up here."
+            />
+          )}
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Recent trophies"
+            action={<Link href="/client/trophies" className={viewAllLink}>See all</Link>}
+          />
+          {latestTrophies.length > 0 ? (
+            <ul className="divide-y divide-steel">
+              {latestTrophies.map((trophy) => (
+                <li key={trophy.id} className="flex items-center gap-4 px-5 py-3.5">
+                  <TrophyPlate trophy={trophy} size="sm" />
+                  <div className="min-w-0">
+                    <p className="font-semibold">{trophy.title}</p>
+                    <p className="text-[13px] text-ink-soft">
+                      Earned {formatDate(trophy.awardedAt)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              title="No trophies yet"
+              description="Complete your first session to earn one."
+            />
+          )}
+        </Panel>
+      </section>
+    </div>
   );
 }

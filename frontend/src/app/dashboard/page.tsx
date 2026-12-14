@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { PageStatus } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 
 export default function DashboardPage() {
@@ -31,9 +32,5 @@ export default function DashboardPage() {
     router.push("/unauthorized");
   }, [currentUser, isAuthenticated, isLoading, router]);
 
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 text-center text-[#E0E0E0]">
-      <p>Redirecting to your dashboard...</p>
-    </main>
-  );
+  return <PageStatus message="Opening your dashboard…" />;
 }

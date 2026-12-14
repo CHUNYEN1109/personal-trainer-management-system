@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  Button,
+  EmptyState,
+  FormMessage,
+  PageHeader,
+  PageStatus,
+  Panel,
+  PanelHeader,
+  StatusPlate,
+} from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   cancelClientBooking,
@@ -9,31 +19,15 @@ import {
   getAvailableSlots,
   getClientBookings,
 } from "@/lib/api/bookings";
+import {
+  bookingTone,
+  byStartTime,
+  formatSessionDay,
+  formatTime,
+  groupByDay,
+  toSentenceCase,
+} from "@/lib/status";
 import type { BookingResponse, TrainingSlotResponse } from "@/types/bookings";
-
-function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-IE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function getStatusBadgeClass(status: string) {
-  switch (status) {
-    case "PENDING":
-      return "border-yellow-300/30 bg-yellow-400/10 text-yellow-300";
-    case "CONFIRMED":
-      return "border-cyan-300/30 bg-cyan-400/10 text-cyan-300";
-    case "COMPLETED":
-      return "border-green-300/30 bg-green-400/10 text-green-300";
-    case "REJECTED":
-      return "border-red-300/30 bg-red-400/10 text-red-300";
-    case "CANCELLED":
-      return "border-gray-300/30 bg-gray-400/10 text-gray-300";
-    default:
-      return "border-white/20 bg-white/10 text-gray-200";
-  }
-}
 
 export default function ClientBookingsPage() {
   const router = useRouter();
@@ -52,6 +46,8 @@ export default function ClientBookingsPage() {
   >(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // Captured once per visit: slots that have already started can't be booked.
+  const [pageOpenedAt] = useState(() => Date.now());
 
   const loadBookingData = useCallback(async () => {
     if (!token) {
@@ -73,7 +69,7 @@ export default function ClientBookingsPage() {
       const errorMessage =
         exception instanceof Error
           ? exception.message
-          : "Failed to load booking data.";
+          : "Couldn't load slots and bookings. Refresh to try again.";
 
       setError(errorMessage);
     } finally {
@@ -121,11 +117,11 @@ export default function ClientBookingsPage() {
 
       await createBooking(token, { slotId });
 
-      setMessage("Booking created successfully. Waiting for trainer approval.");
+      setMessage("Booked. Your trainer will confirm it soon.");
       await loadBookingData();
     } catch (exception) {
       const errorMessage =
-        exception instanceof Error ? exception.message : "Failed to book slot.";
+        exception instanceof Error ? exception.message : "Couldn't book that slot. It may have just been taken. Pick another.";
 
       setError(errorMessage);
     } finally {
@@ -140,7 +136,7 @@ export default function ClientBookingsPage() {
     }
 
     const confirmed = window.confirm(
-      "Are you sure you want to cancel this booking?",
+      "Cancel this booking? The slot will open up for other clients.",
     );
 
     if (!confirmed) {
@@ -154,13 +150,13 @@ export default function ClientBookingsPage() {
 
       await cancelClientBooking(token, bookingId);
 
-      setMessage("Booking cancelled successfully.");
+      setMessage("Booking cancelled.");
       await loadBookingData();
     } catch (exception) {
       const errorMessage =
         exception instanceof Error
           ? exception.message
-          : "Failed to cancel booking.";
+          : "Couldn't cancel that booking. Refresh and try again.";
 
       setError(errorMessage);
     } finally {
@@ -169,176 +165,138 @@ export default function ClientBookingsPage() {
   }
 
   if (isLoading || pageLoading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 text-center text-[#E0E0E0]">
-        <p>Loading bookings...</p>
-      </main>
-    );
+    return <PageStatus message="Loading open slots and your bookings…" />;
   }
 
+  const futureSlots = availableSlots
+    .filter((slot) => new Date(slot.startTime).getTime() > pageOpenedAt)
+    .sort(byStartTime);
+  const slotDays = groupByDay(futureSlots, (slot) => slot.startTime);
+  const activeBookings = bookings
+    .filter((booking) => booking.status === "PENDING" || booking.status === "CONFIRMED")
+    .sort(byStartTime);
+  const pastBookings = bookings
+    .filter((booking) => booking.status !== "PENDING" && booking.status !== "CONFIRMED")
+    .sort((first, second) => byStartTime(second, first));
+
   return (
-    <main className="min-h-screen bg-[#0B192C] px-6 py-10 text-[#E0E0E0]">
-      <div className="mx-auto max-w-5xl">
-        <header className="mb-8 rounded-2xl border border-white/10 bg-[#1A1A1A]/80 p-8 shadow-2xl shadow-black/40 backdrop-blur">
-          <p className="mb-3 text-sm font-medium uppercase tracking-[0.25em] text-cyan-300">
-            Client Bookings
-          </p>
-          <h1 className="text-3xl font-semibold text-white">Bookings</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#E0E0E0]">
-            View available training slots, book a session, and track your
-            booking status from one place.
-          </p>
-        </header>
+    <div>
+      <PageHeader
+        title="Book a session"
+        description="Pick an open slot from your trainer. It stays pending until they confirm it."
+      />
 
-        {message && (
-          <p className="mb-4 rounded-lg border border-green-300/30 bg-green-400/10 px-4 py-3 text-sm text-green-300">
-            {message}
-          </p>
-        )}
-
-        {error && (
-          <p className="mb-4 rounded-lg border border-red-300/30 bg-red-400/10 px-4 py-3 text-sm text-red-300">
-            {error}
-          </p>
-        )}
-
-        <section className="mb-10 rounded-2xl border border-white/10 bg-[#1A1A1A]/80 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-sm font-medium uppercase tracking-[0.18em] text-cyan-300">
-                Available slots
-              </p>
-              <h2 className="mt-1 text-xl font-semibold text-white">
-                Choose a training time
-              </h2>
-            </div>
-            <p className="text-sm text-[#E0E0E0]/70">
-              {availableSlots.length} slot
-              {availableSlots.length === 1 ? "" : "s"}
-              available
-            </p>
-          </div>
-
-          {availableSlots.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-white/5 p-6">
-              <p className="font-medium text-white">
-                No available slots right now.
-              </p>
-              <p className="mt-2 text-sm leading-6 text-[#E0E0E0]/80">
-                Please check back later. When trainers publish new available
-                slots, they will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {availableSlots.map((slot) => (
-                <article
-                  key={slot.id}
-                  className="flex flex-col gap-4 rounded-xl border border-white/10 bg-white/5 p-4 transition hover:border-cyan-300/40 md:flex-row md:items-center md:justify-between"
-                >
-                  <div>
-                    <p className="font-medium text-white">
-                      {formatDateTime(slot.startTime)} -{" "}
-                      {formatDateTime(slot.endTime)}
-                    </p>
-                    <p className="mt-1 text-sm text-[#E0E0E0]/80">
-                      Trainer: {slot.trainerEmail}
-                    </p>
-                    <p className="mt-1 text-xs text-[#E0E0E0]/60">
-                      Slot ID: {slot.id} · Status: {slot.status}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleBookSlot(slot.id)}
-                    disabled={actionLoadingSlotId === slot.id}
-                    className="rounded-lg bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-[#0B192C] transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {actionLoadingSlotId === slot.id ? "Booking..." : "Book"}
-                  </button>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="rounded-2xl border border-white/10 bg-[#1A1A1A]/80 p-6 shadow-2xl shadow-black/30 backdrop-blur">
-          <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-sm font-medium uppercase tracking-[0.18em] text-cyan-300">
-                My bookings
-              </p>
-              <h2 className="mt-1 text-xl font-semibold text-white">
-                Your training sessions
-              </h2>
-            </div>
-            <p className="text-sm text-[#E0E0E0]/70">
-              {bookings.length} booking{bookings.length === 1 ? "" : "s"}
-            </p>
-          </div>
-
-          {bookings.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-white/5 p-6">
-              <p className="font-medium text-white">
-                You have no bookings yet.
-              </p>
-              <p className="mt-2 text-sm leading-6 text-[#E0E0E0]/80">
-                Choose an available slot above to create your first booking.
-                Your booking status will appear here after you book.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {bookings.map((booking) => (
-                <article
-                  key={booking.id}
-                  className="rounded-xl border border-white/10 bg-white/5 p-4 transition hover:border-cyan-300/40"
-                >
-                  <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                    <div>
-                      <p className="font-medium text-white">
-                        {formatDateTime(booking.startTime)} -{" "}
-                        {formatDateTime(booking.endTime)}
-                      </p>
-                      <p className="mt-1 text-sm text-[#E0E0E0]/80">
-                        Trainer: {booking.trainerEmail}
-                      </p>
-                      <p className="mt-1 text-xs text-[#E0E0E0]/60">
-                        Booking ID: {booking.id} · Slot ID: {booking.slotId}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col items-start gap-2 md:items-end">
-                      <span
-                        className={`w-fit rounded-full border px-3 py-1 text-xs font-semibold ${getStatusBadgeClass(
-                          booking.status,
-                        )}`}
-                      >
-                        {booking.status}
-                      </span>
-
-                      {(booking.status === "PENDING" ||
-                        booking.status === "CONFIRMED") && (
-                        <button
-                          type="button"
-                          onClick={() => handleCancelBooking(booking.id)}
-                          disabled={actionLoadingBookingId === booking.id}
-                          className="rounded-lg border border-red-300/30 px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {actionLoadingBookingId === booking.id
-                            ? "Cancelling..."
-                            : "Cancel booking"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+      <div className="mb-6 space-y-3">
+        <FormMessage message={message} variant="success" />
+        <FormMessage message={error} variant="error" />
       </div>
-    </main>
+
+      <div className="grid gap-8 lg:grid-cols-[1.25fr_1fr]">
+        <Panel>
+          <PanelHeader
+            title="Open slots"
+            description={`${futureSlots.length} ${futureSlots.length === 1 ? "slot" : "slots"} you can book`}
+          />
+          {slotDays.length === 0 ? (
+            <EmptyState
+              title="No open slots right now"
+              description="Your trainer hasn't opened any new times yet. Check back soon."
+            />
+          ) : (
+            <div>
+              {slotDays.map((day) => (
+                <section key={day.label} className="border-b border-steel last:border-b-0">
+                  <h3 className="bg-floor/60 px-5 py-2 text-[13px] font-semibold text-ink-soft">
+                    {day.label}
+                  </h3>
+                  <ul className="divide-y divide-steel">
+                    {day.items.map((slot) => (
+                      <li key={slot.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                        <div className="min-w-0">
+                          <p className="numerals text-[24px] leading-tight">
+                            {formatTime(slot.startTime)}–{formatTime(slot.endTime)}
+                          </p>
+                          <p className="truncate text-[13px] text-ink-soft">
+                            with {slot.trainerEmail}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => handleBookSlot(slot.id)}
+                          disabled={actionLoadingSlotId === slot.id}
+                        >
+                          {actionLoadingSlotId === slot.id ? "Booking…" : "Book"}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <div className="space-y-8">
+          <Panel>
+            <PanelHeader title="Coming up" />
+            {activeBookings.length === 0 ? (
+              <EmptyState
+                title="Nothing booked"
+                description="Book an open slot and it will show here while it waits for your trainer."
+              />
+            ) : (
+              <ul className="divide-y divide-steel">
+                {activeBookings.map((booking) => (
+                  <li key={booking.id} className="px-5 py-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold">
+                          {formatSessionDay(booking.startTime)},{" "}
+                          {formatTime(booking.startTime)}–{formatTime(booking.endTime)}
+                        </p>
+                        <p className="text-[13px] text-ink-soft">with {booking.trainerEmail}</p>
+                      </div>
+                      <StatusPlate tone={bookingTone(booking.status)}>
+                        {toSentenceCase(booking.status)}
+                      </StatusPlate>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="-ml-3 mt-2 text-plate-red hover:text-plate-red"
+                      onClick={() => handleCancelBooking(booking.id)}
+                      disabled={actionLoadingBookingId === booking.id}
+                    >
+                      {actionLoadingBookingId === booking.id ? "Cancelling…" : "Cancel booking"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          {pastBookings.length > 0 && (
+            <Panel>
+              <PanelHeader title="History" />
+              <ul className="divide-y divide-steel">
+                {pastBookings.map((booking) => (
+                  <li key={booking.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <div>
+                      <p className="text-[14px] font-semibold">
+                        {formatSessionDay(booking.startTime)}, {formatTime(booking.startTime)}
+                      </p>
+                      <p className="text-[13px] text-ink-soft">with {booking.trainerEmail}</p>
+                    </div>
+                    <StatusPlate tone={bookingTone(booking.status)}>
+                      {toSentenceCase(booking.status)}
+                    </StatusPlate>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

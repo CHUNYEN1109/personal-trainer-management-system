@@ -10,6 +10,23 @@ import {
   TrainerClient,
 } from "@/lib/api/api";
 
+import {
+  Button,
+  EmptyState,
+  FormMessage,
+  Input,
+  PageHeader,
+  PageStatus,
+  Panel,
+  PanelHeader,
+  PlateBar,
+  Select,
+  buttonClasses,
+} from "@/components/ui";
+import { formatDate } from "@/lib/status";
+
+const presets = [5, 10, 20];
+
 export default function TrainerPackagesPage() {
   const [packages, setPackages] = useState<ClientPackage[]>([]);
   const [clients, setClients] = useState<TrainerClient[]>([]);
@@ -35,7 +52,7 @@ export default function TrainerPackagesPage() {
       const token = getToken();
 
       if (!token) {
-        setError("You must be logged in as a trainer to view packages.");
+        setError("Sign in as a trainer to view packages.");
         return;
       }
 
@@ -43,7 +60,7 @@ export default function TrainerPackagesPage() {
       setPackages(data);
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Failed to load packages.",
+        error instanceof Error ? error.message : "Couldn't load packages. Refresh to try again.",
       );
     } finally {
       setIsLoading(false);
@@ -59,7 +76,7 @@ export default function TrainerPackagesPage() {
 
         if (!token) {
           if (isMounted) {
-            setError("You must be logged in as a trainer to view packages.");
+            setError("Sign in as a trainer to view packages.");
           }
           return;
         }
@@ -78,7 +95,7 @@ export default function TrainerPackagesPage() {
           setError(
             error instanceof Error
               ? error.message
-              : "Failed to load package data.",
+              : "Couldn't load packages. Refresh to try again.",
           );
         }
       } finally {
@@ -106,7 +123,7 @@ export default function TrainerPackagesPage() {
       const token = getToken();
 
       if (!token) {
-        setError("You must be logged in as a trainer to create packages.");
+        setError("Sign in as a trainer to create packages.");
         return;
       }
 
@@ -114,12 +131,12 @@ export default function TrainerPackagesPage() {
       const parsedTotalSessions = Number(totalSessions);
 
       if (!parsedClientId || parsedClientId <= 0) {
-        setError("Please select a client.");
+        setError("Choose a client for this package.");
         return;
       }
 
       if (!parsedTotalSessions || parsedTotalSessions <= 0) {
-        setError("Please enter a valid total sessions number.");
+        setError("Enter how many sessions the package includes, e.g. 10.");
         return;
       }
 
@@ -130,12 +147,12 @@ export default function TrainerPackagesPage() {
 
       setClientId("");
       setTotalSessions("");
-      setSuccessMessage("Package created successfully.");
+      setSuccessMessage("Package added.");
 
       await loadPackages();
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Failed to create package.",
+        error instanceof Error ? error.message : "Couldn't add that package. Refresh and try again.",
       );
     } finally {
       setIsSubmitting(false);
@@ -143,147 +160,127 @@ export default function TrainerPackagesPage() {
   }
 
   if (isLoading) {
-    return (
-      <main className="p-6">
-        <h1 className="text-2xl font-semibold">Package Management</h1>
-        <p className="mt-4 text-gray-600">Loading packages...</p>
-      </main>
-    );
+    return <PageStatus message="Loading packages…" />;
   }
 
+  const sortedPackages = [...packages].sort(
+    (first, second) => first.remainingSessions - second.remainingSessions,
+  );
+
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold">Package Management</h1>
-      <p className="mt-2 text-gray-600">
-        Create and manage training packages for your clients.
-      </p>
+    <div>
+      <PageHeader
+        title="Packages"
+        description="Blocks of sessions your clients have bought. Packages that are running low come first."
+      />
 
-      <section className="mt-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-lg font-medium">Create Package</h2>
+      <div className="mb-6 space-y-3">
+        <FormMessage message={successMessage} variant="success" />
+        <FormMessage message={error} variant="error" />
+      </div>
 
-        {activeClients.length === 0 ? (
-          <div className="mt-4 rounded-md border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-800">
-            <p className="font-medium">No active clients available.</p>
-            <p className="mt-2">
-              Add active clients to your trainer client list before creating
-              packages.
-            </p>
-            <Link
-              href="/trainer/clients"
-              className="mt-3 inline-block rounded-md bg-gray-900 px-4 py-2 text-white"
-            >
-              Go to Client Management
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleCreatePackage} className="mt-4 grid gap-4">
-            <div>
-              <label
-                htmlFor="clientId"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Client
-              </label>
-              <select
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]">
+        <Panel>
+          <PanelHeader title={`All packages (${packages.length})`} />
+          {sortedPackages.length === 0 ? (
+            <EmptyState
+              title="No packages yet"
+              description="Add a package when a client buys a block of sessions."
+            />
+          ) : (
+            <ul className="divide-y divide-steel">
+              {sortedPackages.map((clientPackage) => (
+                <li
+                  key={clientPackage.id}
+                  className="grid gap-3 px-5 py-4 sm:grid-cols-[1fr_auto] sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{clientPackage.clientEmail}</p>
+                    <p className="text-[13px] text-ink-soft">
+                      {clientPackage.totalSessions}-session package, started{" "}
+                      {formatDate(clientPackage.createdAt)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="w-40">
+                      <PlateBar
+                        size="sm"
+                        total={clientPackage.totalSessions}
+                        remaining={clientPackage.remainingSessions}
+                      />
+                    </div>
+                    <p className="w-16 text-right">
+                      <span className="numerals text-[22px]">{clientPackage.remainingSessions}</span>
+                      <span className="text-[13px] text-ink-soft"> left</span>
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="Add a package" />
+          {activeClients.length === 0 ? (
+            <EmptyState
+              title="No active clients"
+              description="Add a client first, then you can sell them a package."
+              action={
+                <Link href="/trainer/clients" className={buttonClasses("secondary", "sm")}>
+                  Go to clients
+                </Link>
+              }
+            />
+          ) : (
+            <form onSubmit={handleCreatePackage} className="space-y-4 p-5">
+              <Select
                 id="clientId"
+                label="Client"
                 value={clientId}
                 onChange={(event) => setClientId(event.target.value)}
-                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"
               >
-                <option value="">Select a client</option>
+                <option value="">Choose a client</option>
                 {activeClients.map((client) => (
                   <option key={client.id} value={client.clientId}>
-                    {client.clientUsername} - {client.clientEmail}
+                    {client.clientUsername} ({client.clientEmail})
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
 
-            <div>
-              <label
-                htmlFor="totalSessions"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Total Sessions
-              </label>
-              <input
-                id="totalSessions"
-                type="number"
-                min="1"
-                value={totalSessions}
-                onChange={(event) => setTotalSessions(event.target.value)}
-                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2"
-                placeholder="Enter total sessions"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-fit rounded-md bg-gray-900 px-4 py-2 text-white disabled:opacity-60"
-            >
-              {isSubmitting ? "Creating..." : "Create Package"}
-            </button>
-          </form>
-        )}
-
-        {successMessage && (
-          <p className="mt-4 text-sm text-green-600">{successMessage}</p>
-        )}
-
-        {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
-      </section>
-
-      <section className="mt-8">
-        <h2 className="text-lg font-medium">Managed Packages</h2>
-
-        {packages.length === 0 ? (
-          <p className="mt-4 text-gray-600">
-            You have not created any packages yet.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-4">
-            {packages.map((clientPackage) => (
-              <div
-                key={clientPackage.id}
-                className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-medium">
-                    Package #{clientPackage.id}
-                  </h3>
-                  <span className="rounded-full bg-gray-100 px-3 py-1 text-sm">
-                    {clientPackage.remainingSessions} remaining
-                  </span>
-                </div>
-
-                <div className="mt-4 space-y-2 text-sm text-gray-700">
-                  <p>
-                    <span className="font-medium">Client:</span>{" "}
-                    {clientPackage.clientEmail}
-                  </p>
-                  <p>
-                    <span className="font-medium">Client ID:</span>{" "}
-                    {clientPackage.clientId}
-                  </p>
-                  <p>
-                    <span className="font-medium">Total sessions:</span>{" "}
-                    {clientPackage.totalSessions}
-                  </p>
-                  <p>
-                    <span className="font-medium">Remaining sessions:</span>{" "}
-                    {clientPackage.remainingSessions}
-                  </p>
-                  <p>
-                    <span className="font-medium">Created at:</span>{" "}
-                    {new Date(clientPackage.createdAt).toLocaleString()}
-                  </p>
+              <div>
+                <Input
+                  id="totalSessions"
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  label="Sessions"
+                  value={totalSessions}
+                  onChange={(event) => setTotalSessions(event.target.value)}
+                  placeholder="e.g. 10"
+                />
+                <div className="mt-2 flex gap-2" role="group" aria-label="Common package sizes">
+                  {presets.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setTotalSessions(String(preset))}
+                      aria-pressed={totalSessions === String(preset)}
+                      className="numerals rounded-full border border-steel px-3 py-0.5 text-[15px] hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-chalk"
+                    >
+                      {preset}
+                    </button>
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </main>
+
+              <Button type="submit" disabled={isSubmitting} className="w-full">
+                {isSubmitting ? "Adding…" : "Add package"}
+              </Button>
+            </form>
+          )}
+        </Panel>
+      </div>
+    </div>
   );
 }

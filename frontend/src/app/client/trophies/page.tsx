@@ -1,15 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  EmptyState,
+  FormMessage,
+  PageHeader,
+  PageStatus,
+  Panel,
+  TrophyPlate,
+} from "@/components/ui";
 import { getClientTrophies, Trophy } from "@/lib/api/api";
+import { formatDate } from "@/lib/status";
 
-function formatTrophyType(type: string) {
-  return type
-    .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
+const milestones = [
+  { type: "FIRST_SESSION_COMPLETED", title: "First session", hint: "Complete 1 session" },
+  { type: "FIVE_SESSIONS_COMPLETED", title: "Five sessions", hint: "Complete 5 sessions" },
+  { type: "TEN_SESSIONS_COMPLETED", title: "Ten sessions", hint: "Complete 10 sessions" },
+  { type: "FIRST_PROGRESS_RECORDED", title: "First check-in", hint: "Have your progress recorded" },
+];
 
 export default function ClientTrophiesPage() {
   const [trophies, setTrophies] = useState<Trophy[]>([]);
@@ -33,7 +41,7 @@ export default function ClientTrophiesPage() {
 
         if (!token) {
           if (isMounted) {
-            setError("You must be logged in as a client to view trophies.");
+            setError("Sign in as a client to see your trophies.");
           }
           return;
         }
@@ -46,7 +54,7 @@ export default function ClientTrophiesPage() {
       } catch (error) {
         if (isMounted) {
           setError(
-            error instanceof Error ? error.message : "Failed to load trophies.",
+            error instanceof Error ? error.message : "Couldn't load your trophies. Refresh to try again.",
           );
         }
       } finally {
@@ -63,70 +71,62 @@ export default function ClientTrophiesPage() {
     };
   }, []);
 
-  if (isLoading) {
-    return (
-      <main className="p-6">
-        <h1 className="text-2xl font-semibold">My Trophies</h1>
-        <p className="mt-4 text-gray-600">Loading trophies...</p>
-      </main>
-    );
-  }
+  const earnedTypes = new Set(trophies.map((trophy) => trophy.type));
+  const nextMilestones = milestones.filter((milestone) => !earnedTypes.has(milestone.type));
 
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold">My Trophies</h1>
-      <p className="mt-2 text-gray-600">
-        View the achievements you have earned from your training progress.
-      </p>
+    <div>
+      <PageHeader
+        title="Trophies"
+        description="Milestones you've reached with your trainer. They're awarded automatically."
+      />
 
-      {error && (
-        <section className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4">
-          <p className="text-sm text-red-700">{error}</p>
-        </section>
-      )}
-
-      {!error && trophies.length === 0 && (
-        <section className="mt-6 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-medium">No trophies yet</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            Complete training sessions and record your progress to start earning
-            trophies.
-          </p>
-        </section>
-      )}
-
-      {!error && trophies.length > 0 && (
-        <section className="mt-6 grid gap-4 md:grid-cols-2">
-          {trophies.map((trophy) => (
-            <article
-              key={trophy.id}
-              className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">
-                    {formatTrophyType(trophy.type)}
+      {isLoading ? (
+        <PageStatus message="Loading your trophies…" />
+      ) : error ? (
+        <FormMessage variant="error" message={error} />
+      ) : (
+        <div className="space-y-10">
+          {trophies.length === 0 ? (
+            <Panel>
+              <EmptyState
+                title="No trophies yet"
+                description="Complete your first session or have your progress recorded to earn one."
+              />
+            </Panel>
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {trophies.map((trophy) => (
+                <Panel as="article" key={trophy.id} className="flex flex-col items-start p-6">
+                  <TrophyPlate trophy={trophy} />
+                  <h2 className="mt-5 text-[19px] font-semibold">{trophy.title}</h2>
+                  <p className="mt-1 text-[14px] text-ink-soft">{trophy.description}</p>
+                  <p className="mt-auto pt-4 text-[13px] text-ink-soft">
+                    Earned {formatDate(trophy.awardedAt)}
                   </p>
-                  <h2 className="mt-1 text-xl font-semibold">{trophy.title}</h2>
-                </div>
+                </Panel>
+              ))}
+            </ul>
+          )}
 
-                <div className="rounded-full bg-gray-100 px-3 py-1 text-sm">
-                  Trophy
-                </div>
-              </div>
-
-              <p className="mt-4 text-sm text-gray-700">{trophy.description}</p>
-
-              <div className="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-600">
-                <p>
-                  <span className="font-medium text-gray-700">Awarded at:</span>{" "}
-                  {new Date(trophy.awardedAt).toLocaleString()}
-                </p>
-              </div>
-            </article>
-          ))}
-        </section>
+          {nextMilestones.length > 0 && (
+            <section>
+              <h2 className="text-[19px] font-semibold">Still to earn</h2>
+              <ul className="mt-4 flex flex-wrap gap-6">
+                {nextMilestones.map((milestone) => (
+                  <li key={milestone.type} className="flex items-center gap-3">
+                    <TrophyPlate trophy={{ type: milestone.type }} size="sm" locked />
+                    <span>
+                      <span className="block font-semibold">{milestone.title}</span>
+                      <span className="text-[13px] text-ink-soft">{milestone.hint}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
-    </main>
+    </div>
   );
 }

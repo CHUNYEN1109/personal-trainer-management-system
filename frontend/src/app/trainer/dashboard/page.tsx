@@ -4,12 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  DashboardPageHeader,
-  DashboardShell,
-  DashboardSidebar,
-  DashboardTopbar,
-  type DashboardNavItem,
-} from "@/components/dashboard";
+  EmptyState,
+  FormMessage,
+  PageHeader,
+  PageStatus,
+  Panel,
+  PanelHeader,
+  StatRow,
+  StatusPlate,
+  buttonClasses,
+} from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   ClientPackage,
@@ -18,16 +22,15 @@ import {
   TrainerClient,
 } from "@/lib/api/api";
 import { getTrainerBookings } from "@/lib/api/bookings";
+import {
+  bookingTone,
+  clientTone,
+  formatDate,
+  formatSessionDay,
+  formatTime,
+  toSentenceCase,
+} from "@/lib/status";
 import type { BookingResponse, BookingStatus } from "@/types/bookings";
-
-const trainerNavItems: DashboardNavItem[] = [
-  { href: "/trainer/dashboard", label: "Dashboard" },
-  { href: "/trainer/clients", label: "Clients" },
-  { href: "/trainer/slots", label: "Slots" },
-  { href: "/trainer/bookings", label: "Bookings" },
-  { href: "/trainer/packages", label: "Packages" },
-  { href: "/trainer/progress", label: "Progress" },
-];
 
 const bookingStatuses: BookingStatus[] = [
   "PENDING",
@@ -37,6 +40,14 @@ const bookingStatuses: BookingStatus[] = [
   "REJECTED",
 ];
 
+const toneFill: Record<string, string> = {
+  yellow: "bg-plate-yellow",
+  blue: "bg-plate-blue",
+  green: "bg-plate-green",
+  red: "bg-plate-red",
+  white: "bg-plate-white",
+};
+
 function getToken(): string | null {
   if (typeof window === "undefined") {
     return null;
@@ -45,54 +56,12 @@ function getToken(): string | null {
   return window.localStorage.getItem("authToken");
 }
 
-function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-IE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function getStatusLabel(status: string) {
-  return status.charAt(0) + status.slice(1).toLowerCase();
-}
-
-function getBookingStatusClass(status: BookingStatus) {
-  switch (status) {
-    case "CONFIRMED":
-      return "border-emerald-300/30 bg-emerald-300/10 text-emerald-200";
-    case "COMPLETED":
-      return "border-cyan-300/30 bg-cyan-300/10 text-cyan-200";
-    case "CANCELLED":
-      return "border-slate-300/30 bg-slate-300/10 text-slate-200";
-    case "REJECTED":
-      return "border-rose-300/30 bg-rose-300/10 text-rose-200";
-    case "PENDING":
-    default:
-      return "border-amber-300/30 bg-amber-300/10 text-amber-200";
-  }
-}
-
-type SummaryCardProps = {
-  label: string;
-  value: number | string;
-  description: string;
-};
-
-function SummaryCard({ label, value, description }: SummaryCardProps) {
-  return (
-    <div className="rounded-3xl border border-white/10 bg-white/10 p-5 shadow-2xl shadow-black/20 backdrop-blur">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#A8B3C7]">
-        {label}
-      </p>
-      <p className="mt-4 text-3xl font-semibold text-white">{value}</p>
-      <p className="mt-2 text-sm leading-6 text-[#A8B3C7]">{description}</p>
-    </div>
-  );
-}
+const viewAllLink =
+  "text-[14px] font-semibold text-plate-blue underline-offset-4 hover:underline";
 
 export default function TrainerDashboardPage() {
   const router = useRouter();
-  const { currentUser, isAuthenticated, isLoading, logout } = useAuth();
+  const { currentUser, isAuthenticated, isLoading } = useAuth();
 
   const [packages, setPackages] = useState<ClientPackage[]>([]);
   const [clients, setClients] = useState<TrainerClient[]>([]);
@@ -138,9 +107,9 @@ export default function TrainerDashboardPage() {
 
       if (!token) {
         if (isMounted) {
-          setPackageSummaryError("Unable to load package summary.");
-          setClientSummaryError("Unable to load client summary.");
-          setBookingSummaryError("Unable to load booking summary.");
+          setPackageSummaryError("Couldn't load packages.");
+          setClientSummaryError("Couldn't load clients.");
+          setBookingSummaryError("Couldn't load bookings.");
           setIsLoadingPackages(false);
           setIsLoadingClients(false);
           setIsLoadingBookings(false);
@@ -156,7 +125,7 @@ export default function TrainerDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setPackageSummaryError("Unable to load package summary.");
+          setPackageSummaryError("Couldn't load packages.");
         }
       } finally {
         if (isMounted) {
@@ -172,7 +141,7 @@ export default function TrainerDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setClientSummaryError("Unable to load client summary.");
+          setClientSummaryError("Couldn't load clients.");
         }
       } finally {
         if (isMounted) {
@@ -188,7 +157,7 @@ export default function TrainerDashboardPage() {
         }
       } catch {
         if (isMounted) {
-          setBookingSummaryError("Unable to load booking summary.");
+          setBookingSummaryError("Couldn't load bookings.");
         }
       } finally {
         if (isMounted) {
@@ -203,11 +172,6 @@ export default function TrainerDashboardPage() {
       isMounted = false;
     };
   }, [currentUser, isAuthenticated, isLoading]);
-
-  function handleLogout() {
-    logout();
-    router.push("/");
-  }
 
   const totalSessionsSold = packages.reduce(
     (total, clientPackage) => total + clientPackage.totalSessions,
@@ -244,6 +208,9 @@ export default function TrainerDashboardPage() {
   }, [bookings]);
 
   const nextBooking = upcomingBookings[0];
+  const pendingCount = bookings.filter(
+    (booking) => booking.status === "PENDING",
+  ).length;
 
   const bookingStatusCounts = bookingStatuses.reduce(
     (counts, status) => ({
@@ -273,379 +240,243 @@ export default function TrainerDashboardPage() {
     isLoadingPackages || isLoadingClients || isLoadingBookings;
 
   if (isLoading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 text-center text-[#E0E0E0]">
-        <p>Checking authentication status...</p>
-      </main>
-    );
+    return <PageStatus message="Checking your sign-in…" />;
   }
 
   if (!isAuthenticated || !currentUser || currentUser.role !== "TRAINER") {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 text-center text-[#E0E0E0]">
-        <p>Redirecting...</p>
-      </main>
-    );
+    return <PageStatus message="Redirecting…" />;
   }
 
+  const loadError = [packageSummaryError, clientSummaryError, bookingSummaryError]
+    .filter(Boolean)
+    .join(" ");
+
+  const counts = [
+    { label: "Active clients", value: activeClients, detail: `of ${totalClients}` },
+    { label: "Upcoming sessions", value: upcomingBookings.length },
+    { label: "Sessions coached", value: totalUsedSessions },
+    { label: "Sessions left to coach", value: totalRemainingSessions },
+  ];
+
   return (
-    <DashboardShell
-      sidebar={
-        <DashboardSidebar
-          title="Trainer Dashboard"
-          navItems={trainerNavItems}
+    <div className="space-y-8">
+      <PageHeader
+        title={`Hi, ${currentUser.username}`}
+        description="Your next session, requests waiting for an answer, and how your clients' packages are going."
+        action={
+          <Link href="/trainer/slots" className={buttonClasses("primary")}>
+            Open new slots
+          </Link>
+        }
+      />
+
+      {loadError && (
+        <FormMessage
+          variant="error"
+          message={`${loadError} Refresh the page to try again.`}
         />
-      }
-      topbar={
-        <DashboardTopbar
-          title={`Welcome, ${currentUser.username}`}
-          subtitle="Manage clients, bookings, packages, and progress from one trainer workspace."
-          action={
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-2xl bg-white px-5 py-3 text-sm font-bold text-[#0B192C] transition hover:bg-[#E0E0E0]"
-            >
-              Logout
-            </button>
-          }
-        />
-      }
-    >
-      <div className="space-y-8">
-        <DashboardPageHeader
-          eyebrow="Trainer Analytics"
-          title="Performance overview"
-          description="A real-time snapshot of your assigned clients, booking activity, and package usage."
-        />
+      )}
 
-        {isDashboardLoading && (
-          <div className="rounded-3xl border border-cyan-300/20 bg-cyan-300/10 p-5 text-sm text-cyan-100">
-            Loading dashboard analytics...
-          </div>
-        )}
-
-        {(packageSummaryError || clientSummaryError || bookingSummaryError) && (
-          <div className="rounded-3xl border border-rose-300/20 bg-rose-300/10 p-5 text-sm text-rose-100">
-            Some dashboard data could not be loaded. Please refresh the page or
-            try again later.
-          </div>
-        )}
-
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            label="Assigned Clients"
-            value={totalClients}
-            description="Total client relationships assigned to you."
-          />
-          <SummaryCard
-            label="Active Clients"
-            value={activeClients}
-            description="Clients currently active in your trainer list."
-          />
-          <SummaryCard
-            label="Upcoming Bookings"
-            value={upcomingBookings.length}
-            description="Pending or confirmed sessions coming next."
-          />
-          <SummaryCard
-            label="Remaining Sessions"
-            value={totalRemainingSessions}
-            description="Available sessions across active client packages."
-          />
-        </section>
-
-        <section className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Trainer Workspace
-                </p>
-                <h2 className="mt-3 text-2xl font-semibold text-white">
-                  Your daily control center
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#A8B3C7]">
-                  Quickly move between client management, session scheduling,
-                  package tracking, and client progress updates.
-                </p>
+      <section className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+        <div className="rounded-[var(--radius-panel)] bg-ink p-6 text-chalk sm:p-8">
+          <h2 className="text-[15px] font-semibold text-steel">Next session</h2>
+          {isLoadingBookings ? (
+            <p className="mt-4 text-steel">Loading…</p>
+          ) : nextBooking ? (
+            <div className="mt-3">
+              <p className="font-display text-[48px] sm:text-[60px]">
+                {formatSessionDay(nextBooking.startTime)},{" "}
+                {formatTime(nextBooking.startTime)}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <span className="text-[17px]">{nextBooking.clientEmail}</span>
+                <StatusPlate tone={bookingTone(nextBooking.status)}>
+                  {toSentenceCase(nextBooking.status)}
+                </StatusPlate>
               </div>
-
-              <Link
-                href="/trainer/slots"
-                className="rounded-2xl bg-cyan-300 px-5 py-3 text-center text-sm font-bold text-[#0B192C] transition hover:bg-cyan-200"
-              >
-                Create slots
-              </Link>
             </div>
-
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                { href: "/trainer/clients", label: "Manage Clients" },
-                { href: "/trainer/packages", label: "Manage Packages" },
-                { href: "/trainer/bookings", label: "Manage Bookings" },
-                { href: "/trainer/progress", label: "Manage Progress" },
-              ].map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-2xl border border-cyan-300/30 bg-cyan-300/10 px-4 py-4 text-center text-sm font-semibold text-cyan-100 transition hover:border-cyan-300 hover:bg-cyan-300/20"
-                >
-                  {item.label}
-                </Link>
-              ))}
+          ) : (
+            <div className="mt-3">
+              <p className="font-display text-[38px]">Nothing booked yet</p>
+              <p className="mt-2 max-w-[48ch] text-steel">
+                Open some slots so clients can book their next session.
+              </p>
             </div>
-          </div>
+          )}
+        </div>
 
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-              Next Booking
+        <Panel className="flex flex-col justify-between p-6">
+          <div>
+            <h2 className="text-[19px] font-semibold">Booking requests</h2>
+            <p className="mt-1 text-[14px] text-ink-soft">
+              Clients wait on you to confirm or decline.
             </p>
+          </div>
+          <div className="mt-6 flex items-end justify-between gap-4">
+            <p className="flex items-center gap-3">
+              <span className="numerals text-[60px] leading-none">{pendingCount}</span>
+              {pendingCount > 0 && <StatusPlate tone="yellow">Pending</StatusPlate>}
+            </p>
+            <Link
+              href="/trainer/bookings"
+              className={buttonClasses(pendingCount > 0 ? "primary" : "secondary", "sm")}
+            >
+              {pendingCount > 0 ? "Review requests" : "See bookings"}
+            </Link>
+          </div>
+        </Panel>
+      </section>
 
-            {nextBooking ? (
-              <div className="mt-5">
-                <p className="text-2xl font-semibold text-white">
-                  {formatDateTime(nextBooking.startTime)}
-                </p>
-                <p className="mt-3 text-sm text-[#A8B3C7]">
-                  Client:{" "}
-                  <span className="font-semibold text-white">
-                    {nextBooking.clientEmail}
-                  </span>
-                </p>
-                <span
-                  className={`mt-5 inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${getBookingStatusClass(
-                    nextBooking.status,
-                  )}`}
-                >
-                  {getStatusLabel(nextBooking.status)}
-                </span>
-              </div>
+      <StatRow stats={counts} loading={isDashboardLoading} />
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <Panel>
+          <PanelHeader
+            title="All bookings by status"
+            action={<Link href="/trainer/bookings" className={viewAllLink}>See bookings</Link>}
+          />
+          <div className="p-5">
+            {bookings.length === 0 ? (
+              <p className="text-[14px] text-ink-soft">
+                No bookings yet. They&apos;ll show here once clients book your slots.
+              </p>
             ) : (
-              <div className="mt-5 rounded-2xl border border-dashed border-white/15 bg-[#0B192C]/50 p-5 text-sm leading-6 text-[#A8B3C7]">
-                No upcoming booking yet. Create trainer slots so clients can
-                book their next session.
-              </div>
+              <>
+                <div
+                  className="flex h-4 overflow-hidden rounded-full ring-1 ring-inset ring-steel"
+                  aria-hidden="true"
+                >
+                  {bookingStatuses.map((status) => {
+                    const count = bookingStatusCounts[status];
+                    if (count === 0) return null;
+                    return (
+                      <div
+                        key={status}
+                        className={toneFill[bookingTone(status)]}
+                        style={{ width: `${(count / bookings.length) * 100}%` }}
+                      />
+                    );
+                  })}
+                </div>
+                <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+                  {bookingStatuses.map((status) => (
+                    <div key={status} className="flex items-center justify-between gap-2">
+                      <dt>
+                        <StatusPlate tone={bookingTone(status)}>
+                          {toSentenceCase(status)}
+                        </StatusPlate>
+                      </dt>
+                      <dd className="numerals text-[19px]">{bookingStatusCounts[status]}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
             )}
           </div>
-        </section>
+        </Panel>
 
-        <section className="grid gap-6 xl:grid-cols-2">
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Booking Status
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Booking activity overview
-                </h2>
+        <Panel>
+          <PanelHeader
+            title="Package sessions"
+            action={<Link href="/trainer/packages" className={viewAllLink}>See packages</Link>}
+          />
+          <div className="p-5">
+            <dl className="grid grid-cols-3 gap-4">
+              {[
+                ["Sold", totalSessionsSold],
+                ["Coached", totalUsedSessions],
+                ["Left", totalRemainingSessions],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[13px] text-ink-soft">{label}</dt>
+                  <dd className="numerals text-[30px]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-5">
+              <div className="mb-1.5 flex justify-between text-[13px] text-ink-soft">
+                <span>Coached so far</span>
+                <span className="numerals text-[15px] text-ink">{packageUsagePercent}%</span>
               </div>
-              <Link
-                href="/trainer/bookings"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
+              <div
+                className="h-3 overflow-hidden rounded-full bg-floor ring-1 ring-inset ring-steel"
+                role="progressbar"
+                aria-valuenow={packageUsagePercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Package sessions coached"
               >
-                View all
-              </Link>
-            </div>
-
-            <div className="space-y-4">
-              {bookingStatuses.map((status) => {
-                const count = bookingStatusCounts[status];
-                const percent =
-                  bookings.length === 0
-                    ? 0
-                    : Math.round((count / bookings.length) * 100);
-
-                return (
-                  <div key={status}>
-                    <div className="mb-2 flex items-center justify-between text-sm">
-                      <span className="font-medium text-[#E0E0E0]">
-                        {getStatusLabel(status)}
-                      </span>
-                      <span className="text-[#A8B3C7]">{count}</span>
-                    </div>
-                    <div className="h-2 rounded-full bg-[#0B192C]">
-                      <div
-                        className="h-2 rounded-full bg-cyan-300"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Package Usage
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Session usage overview
-                </h2>
-              </div>
-              <Link
-                href="/trainer/packages"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View packages
-              </Link>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4">
-                <p className="text-xs text-[#A8B3C7]">Sold</p>
-                <p className="mt-2 text-2xl font-semibold text-white">
-                  {totalSessionsSold}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4">
-                <p className="text-xs text-[#A8B3C7]">Used</p>
-                <p className="mt-2 text-2xl font-semibold text-white">
-                  {totalUsedSessions}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4">
-                <p className="text-xs text-[#A8B3C7]">Remaining</p>
-                <p className="mt-2 text-2xl font-semibold text-white">
-                  {totalRemainingSessions}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <div className="mb-2 flex items-center justify-between text-sm">
-                <span className="font-medium text-[#E0E0E0]">
-                  Usage progress
-                </span>
-                <span className="text-[#A8B3C7]">{packageUsagePercent}%</span>
-              </div>
-              <div className="h-3 rounded-full bg-[#0B192C]">
-                <div
-                  className="h-3 rounded-full bg-cyan-300"
-                  style={{ width: `${packageUsagePercent}%` }}
-                />
+                <div className="h-full bg-ink" style={{ width: `${packageUsagePercent}%` }} />
               </div>
             </div>
           </div>
-        </section>
+        </Panel>
+      </section>
 
-        <section className="grid gap-6 xl:grid-cols-2">
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Recent Clients
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Latest assigned clients
-                </h2>
-              </div>
-              <Link
-                href="/trainer/clients"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View all
-              </Link>
-            </div>
-
-            {recentClients.length > 0 ? (
-              <div className="space-y-3">
-                {recentClients.map((client) => (
-                  <div
-                    key={client.id}
-                    className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="font-semibold text-white">
-                          {client.clientUsername}
-                        </p>
-                        <p className="mt-1 text-sm text-[#A8B3C7]">
-                          {client.clientEmail}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                          client.status === "ACTIVE"
-                            ? "border-emerald-300/30 bg-emerald-300/10 text-emerald-200"
-                            : "border-slate-300/30 bg-slate-300/10 text-slate-200"
-                        }`}
-                      >
-                        {getStatusLabel(client.status)}
-                      </span>
-                    </div>
-                    <p className="mt-3 text-xs text-[#A8B3C7]">
-                      Added {formatDateTime(client.createdAt)}
+      <section className="grid gap-6 lg:grid-cols-2">
+        <Panel>
+          <PanelHeader
+            title="Latest bookings"
+            action={<Link href="/trainer/bookings" className={viewAllLink}>See all</Link>}
+          />
+          {recentBookings.length > 0 ? (
+            <ul className="divide-y divide-steel">
+              {recentBookings.map((booking) => (
+                <li key={booking.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{booking.clientEmail}</p>
+                    <p className="text-[13px] text-ink-soft">
+                      {formatSessionDay(booking.startTime)}, {formatTime(booking.startTime)}
                     </p>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B192C]/50 p-5 text-sm leading-6 text-[#A8B3C7]">
-                No clients assigned yet. Add your first client to start
-                managing packages and progress.
-              </div>
-            )}
-          </div>
+                  <StatusPlate tone={bookingTone(booking.status)}>
+                    {toSentenceCase(booking.status)}
+                  </StatusPlate>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              title="No bookings yet"
+              description="When clients book one of your slots it shows up here first."
+            />
+          )}
+        </Panel>
 
-          <div className="rounded-3xl border border-white/10 bg-white/10 p-6 shadow-2xl shadow-black/20 backdrop-blur">
-            <div className="mb-6 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                  Recent Bookings
-                </p>
-                <h2 className="mt-2 text-xl font-semibold text-white">
-                  Latest booking activity
-                </h2>
-              </div>
-              <Link
-                href="/trainer/bookings"
-                className="text-sm font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                View all
-              </Link>
-            </div>
-
-            {recentBookings.length > 0 ? (
-              <div className="space-y-3">
-                {recentBookings.map((booking) => (
-                  <div
-                    key={booking.id}
-                    className="rounded-2xl border border-white/10 bg-[#0B192C]/60 p-4"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="font-semibold text-white">
-                          {booking.clientEmail}
-                        </p>
-                        <p className="mt-1 text-sm text-[#A8B3C7]">
-                          {formatDateTime(booking.startTime)}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${getBookingStatusClass(
-                          booking.status,
-                        )}`}
-                      >
-                        {getStatusLabel(booking.status)}
-                      </span>
-                    </div>
+        <Panel>
+          <PanelHeader
+            title="Newest clients"
+            action={<Link href="/trainer/clients" className={viewAllLink}>See all</Link>}
+          />
+          {recentClients.length > 0 ? (
+            <ul className="divide-y divide-steel">
+              {recentClients.map((client) => (
+                <li key={client.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{client.clientUsername}</p>
+                    <p className="truncate text-[13px] text-ink-soft">
+                      {client.clientEmail}, added {formatDate(client.createdAt)}
+                    </p>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-[#0B192C]/50 p-5 text-sm leading-6 text-[#A8B3C7]">
-                No booking activity yet. Once clients book sessions, recent
-                activity will appear here.
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
-    </DashboardShell>
+                  {client.status !== "ACTIVE" && (
+                    <StatusPlate tone={clientTone(client.status)}>Paused</StatusPlate>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              title="No clients yet"
+              description="Add a client to start selling packages and logging progress."
+              action={
+                <Link href="/trainer/clients" className={buttonClasses("secondary", "sm")}>
+                  Add a client
+                </Link>
+              }
+            />
+          )}
+        </Panel>
+      </section>
+    </div>
   );
 }

@@ -1,28 +1,24 @@
 import Link from "next/link";
+import { Wordmark } from "@/components/nav/Wordmark";
+import { buttonClasses } from "@/components/ui";
 
 export default function UnauthorizedPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#0B192C] px-6 py-12 text-center text-[#E0E0E0]">
-      <section className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#1A1A1A]/80 p-8 shadow-2xl shadow-black/40 backdrop-blur">
-        <p className="mb-4 text-sm font-medium uppercase tracking-[0.25em] text-cyan-300">
-          Unauthorized
-        </p>
-
-        <h1 className="mb-4 text-3xl font-semibold text-white">
-          Access denied
-        </h1>
-
-        <p className="mb-8 text-sm leading-6 text-[#E0E0E0]">
-          You do not have permission to access this page.
-        </p>
-
-        <Link
-          href="/"
-          className="inline-block rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-[#0B192C] transition hover:bg-[#E0E0E0]"
-        >
-          Back to home
+    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center px-6 py-12">
+      <Wordmark className="mb-10" />
+      <h1 className="font-display text-[38px]">This page isn&apos;t part of your account</h1>
+      <p className="mt-3 max-w-[60ch] text-ink-soft">
+        Trainer pages are only for trainers and client pages are only for
+        clients. Go to your dashboard, or sign in with a different account.
+      </p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link href="/dashboard" className={buttonClasses("primary")}>
+          Go to my dashboard
         </Link>
-      </section>
+        <Link href="/login" className={buttonClasses("secondary")}>
+          Sign in with another account
+        </Link>
+      </div>
     </main>
   );
 }

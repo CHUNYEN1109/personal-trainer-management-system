@@ -1,25 +1,41 @@
 import { ButtonHTMLAttributes } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonSize = "sm" | "md";
+
+const base =
+  "inline-flex items-center justify-center gap-2 rounded-[var(--radius-panel)] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+
+const variantClasses: Record<ButtonVariant, string> = {
+  primary: "bg-ink text-chalk hover:bg-[#3a3f45]",
+  secondary:
+    "border border-ink bg-transparent text-ink hover:bg-ink hover:text-chalk",
+  ghost: "text-ink-soft hover:bg-steel/40 hover:text-ink",
+  danger: "bg-plate-red text-white hover:bg-[#a50d26]",
+};
+
+const sizeClasses: Record<ButtonSize, string> = {
+  sm: "px-3 py-1.5 text-[13px]",
+  md: "px-4 py-2.5 text-[15px]",
+};
+
+/** Shared classes so links can look like buttons. */
+export function buttonClasses(
+  variant: ButtonVariant = "primary",
+  size: ButtonSize = "md",
+) {
+  return `${base} ${variantClasses[variant]} ${sizeClasses[size]}`;
+}
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
-};
-
-const variantClasses: Record<ButtonVariant, string> = {
-  primary:
-    "bg-cyan-300 text-[#0B192C] hover:bg-cyan-200 disabled:bg-cyan-300/60",
-  secondary:
-    "border border-cyan-300/40 text-cyan-300 hover:bg-cyan-300/10 disabled:text-cyan-300/50",
-  ghost:
-    "border border-white/20 text-white hover:border-cyan-300 hover:bg-white/10 disabled:text-white/50",
-  danger:
-    "bg-red-500 text-white hover:bg-red-400 disabled:bg-red-500/60",
+  size?: ButtonSize;
 };
 
 export function Button({
   type = "button",
   variant = "primary",
+  size = "md",
   className = "",
   children,
   ...props
@@ -27,7 +43,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${variantClasses[variant]} ${className}`}
+      className={`${buttonClasses(variant, size)} ${className}`}
       {...props}
     >
       {children}
