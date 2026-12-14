@@ -82,6 +82,8 @@ public class SecurityConfig {
         origins.add("http://localhost:3000");
         origins.add("http://localhost:3001");
         origins.add("https://chunyen1109.github.io");
+        origins.add("https://www.mytrainerhubapp.com");
+        origins.add("https://mytrainerhubapp.com");
         origins.add(frontendUrl);
 
         if (allowedOrigins != null && !allowedOrigins.isBlank()) {
