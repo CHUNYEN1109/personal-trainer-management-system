@@ -17,6 +17,11 @@ Trainer Account
 * Email: trainer@example.com
 * Password: password123
 
+Client Account
+
+* Email: client@example.com
+* Password: password123
+
 The application is publicly accessible through the following URLs.
 
 Frontend (GitHub Pages)
